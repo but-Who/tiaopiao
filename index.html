@@ -1,0 +1,1252 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>调漂模拟器 · 钓目与触底</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{min-height:100%}
+  body{
+    font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,-apple-system,sans-serif;
+    background:radial-gradient(1100px 760px at 18% -10%,#16323c 0%,#0b1a20 58%,#060d11 100%);
+    color:#e6f2f5;display:flex;align-items:center;justify-content:center;padding:16px;
+  }
+  .app{width:100%;max-width:1300px;display:grid;grid-template-columns:minmax(0,1fr) 352px;gap:16px;align-items:start}
+  /* 窄屏/手机也保持左右排版：左边动画（和右侧等高），右边选项 */
+  @media (max-width:940px){
+    body{padding:8px;align-items:flex-start}
+    .app{grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:9px;max-width:100%;align-items:stretch}
+    .stage{border-radius:13px;align-self:stretch;display:flex;align-items:flex-start;justify-content:center}
+    .panel{padding:10px 10px 9px;border-radius:13px;min-width:0}
+    h1{font-size:13px}
+    .sub{font-size:9px;margin-top:3px;line-height:1.35}
+    .readout{padding:7px 9px;gap:8px;margin:8px 0 7px;border-radius:10px}
+    .num{font-size:24px}
+    .num i{font-size:9.5px}
+    .cap{font-size:8.5px;letter-spacing:.2px}
+    .chip{font-size:9px;padding:2px 6px;margin-top:3px}
+    .adj{gap:4px;margin-bottom:7px;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)}
+    .adjbtn{padding:7px 2px;border-radius:8px;min-width:0;overflow:hidden}
+    .adjbtn b{font-size:11.5px}
+    .adjbtn span{font-size:8px}
+    .adjbtn.reset{min-width:0;padding:7px 2px}
+    .adjbtn.reset b{font-size:11px;letter-spacing:.5px}
+    .touch{margin-bottom:5px}
+    .touch-top{font-size:9.5px;margin-bottom:3px}
+    .touch-top b{font-size:10.5px}
+    .bar{height:4.5px}
+    .ctl{margin-top:6px}
+    .ctl-top{font-size:10px}
+    .ctl-top .name em{display:none}
+    .ctl-top .val{font-size:10.5px}
+    .ctl-top .val span{font-size:9px}
+    input[type=range]{height:18px}
+    input[type=range]::-webkit-slider-thumb{width:12px;height:12px;margin-top:-4px}
+    .info{gap:5px;margin-top:7px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+    .cell{padding:4px 6px;border-radius:7px;min-width:0}
+    .cell .k{font-size:8.5px}
+    .cell .v{font-size:11px;margin-top:1px}
+    .cell .v small{font-size:8px}
+  }
+  @media (max-width:560px){
+    body{padding:5px}
+    /* 太窄了左右排不下 → 上动画、下面板，按钮才不挤 */
+    .app{grid-template-columns:minmax(0,1fr);gap:7px}
+    .stage{align-self:start;height:clamp(270px,48vh,400px);border-radius:14px}
+    .panel{width:100%;padding:10px 10px 9px}
+    .num{font-size:24px}
+    .sub{display:none}
+    .adj{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:6px;margin-bottom:8px}
+    .adjbtn{padding:8px 4px}
+    .adjbtn b{font-size:12px}
+    .adjbtn span{font-size:8.5px}
+    .adjbtn.reset b{font-size:11px;letter-spacing:.5px}
+    .chip{font-size:9px;padding:2px 6px}
+    .touch-top{font-size:10px}
+    .ctl-top{font-size:10.5px}
+    .info{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .cell .v{font-size:11.5px}
+  }
+
+  .stage{position:relative;border-radius:20px;overflow:hidden;min-width:0;
+    box-shadow:0 24px 70px rgba(0,0,0,.6),0 0 0 1px rgba(120,220,230,.13) inset;background:#0d1c22}
+  #cv{display:block;width:100%}
+
+  .panel{background:linear-gradient(180deg,rgba(23,48,58,.96),rgba(12,26,32,.96));
+    border-radius:20px;padding:16px 16px 12px;border:1px solid rgba(120,220,230,.16);
+    box-shadow:0 24px 70px rgba(0,0,0,.5)}
+  h1{font-size:16px;letter-spacing:.5px;font-weight:700;color:#eafcff}
+  .sub{font-size:11px;color:#7fa8b3;margin-top:4px;line-height:1.5}
+
+  .readout{display:flex;align-items:center;gap:12px;margin:11px 0 8px;
+    background:radial-gradient(120% 140% at 0% 0%,rgba(46,230,197,.16),rgba(46,230,197,.03));
+    border:1px solid rgba(46,230,197,.24);border-radius:13px;padding:10px 13px}
+  .num{font-variant-numeric:tabular-nums;font-weight:700;font-size:36px;line-height:1;
+    color:#2ee6c5;text-shadow:0 0 24px rgba(46,230,197,.45)}
+  .num i{font-style:normal;font-size:13px;color:#8fd8cc;margin-left:3px;font-weight:500}
+  .cap{font-size:10.5px;color:#7fa8b3;letter-spacing:.5px}
+  .chip{display:inline-block;margin-top:4px;font-size:11px;padding:3px 8px;border-radius:999px;
+    background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);white-space:nowrap}
+  .chip.green{color:#9df3cf;border-color:rgba(80,240,170,.4);background:rgba(40,220,150,.14)}
+  .chip.cyan{color:#9fe9ff;border-color:rgba(90,200,255,.4);background:rgba(60,170,255,.14)}
+  .chip.amber{color:#ffd48a;border-color:rgba(255,190,80,.4);background:rgba(255,180,60,.14)}
+
+  .adj{display:grid;grid-template-columns:1fr auto 1fr;gap:7px;align-items:stretch;margin:0 0 10px}
+  .adjbtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:8px 4px;line-height:1.2;
+    font-weight:700;border-radius:11px;background:rgba(46,230,197,.13);
+    border:1px solid rgba(46,230,197,.35);color:#c9fff4}
+  .adjbtn b{font-size:14.5px;white-space:nowrap}
+  .adjbtn span{font-size:9.5px;font-weight:500;color:#7fbfc6;white-space:nowrap}
+  .adjbtn:hover{background:rgba(46,230,197,.24)}
+  .adjbtn:disabled{opacity:1;cursor:not-allowed;background:rgba(255,255,255,.05);
+    border-color:rgba(255,255,255,.12);color:#8fa8b0}
+  .adjbtn:disabled span{color:#5f7d86}
+  .adjmid{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 6px;
+    min-width:70px;background:rgba(255,255,255,.045);border-radius:11px;border:1px solid rgba(255,255,255,.08)}
+  .adjbtn.reset{min-width:70px;padding:8px 6px;background:rgba(255,255,255,.07);
+    border-color:rgba(255,255,255,.18);color:#cfe6ec}
+  .adjbtn.reset:hover{background:rgba(255,255,255,.13)}
+  .adjbtn.reset b{font-size:13.5px;letter-spacing:1px}
+
+  .touch{margin-bottom:7px}
+  .touch-top{display:flex;justify-content:space-between;align-items:baseline;font-size:11px;color:#9fc2cc;margin-bottom:4px}
+  .touch-top b{font-size:12.5px;color:#ffce7a;font-variant-numeric:tabular-nums}
+  .bar{height:6px;border-radius:5px;background:rgba(255,255,255,.07);overflow:hidden;
+    box-shadow:0 0 0 1px rgba(255,255,255,.06) inset}
+  .bar i{display:block;height:100%;width:0%;border-radius:5px;
+    background:linear-gradient(90deg,#2ee6c5,#ffce7a 70%,#ff8a5a);
+    transition:width .16s ease;box-shadow:0 0 12px rgba(255,190,90,.3)}
+
+  .ctl{display:block;margin-top:9px}
+  .ctl-top{display:flex;justify-content:space-between;align-items:baseline;font-size:12px}
+  .ctl-top .name{color:#cfe6ec}
+  .ctl-top .name em{font-style:normal;color:#6f97a2;font-size:10.5px;margin-left:5px}
+  .ctl-top .val{font-variant-numeric:tabular-nums;color:#2ee6c5;font-weight:700;font-size:12.5px}
+  .ctl-top .val span{color:#6f97a2;font-weight:400;font-size:10.5px;margin-left:2px}
+
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:24px;background:transparent;display:block;cursor:pointer}
+  input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:4px;
+    background:linear-gradient(90deg,rgba(46,230,197,.85),rgba(30,120,135,.55));
+    box-shadow:0 0 0 1px rgba(120,220,230,.1) inset}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;
+    background:#f2ffff;margin-top:-5.5px;border:0;
+    box-shadow:0 2px 10px rgba(0,0,0,.6),0 0 0 3px rgba(46,230,197,.32)}
+  input[type=range]::-moz-range-track{height:5px;border-radius:4px;
+    background:linear-gradient(90deg,rgba(46,230,197,.85),rgba(30,120,135,.55))}
+  input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#f2ffff;border:0;
+    box-shadow:0 2px 10px rgba(0,0,0,.6),0 0 0 3px rgba(46,230,197,.32)}
+
+  .info{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px}
+  .cell{background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.07);border-radius:9px;padding:6px 9px}
+  .cell .k{font-size:10px;color:#6f97a2;letter-spacing:.2px}
+  .cell .v{font-size:13px;font-weight:700;color:#dff4f8;font-variant-numeric:tabular-nums;margin-top:2px}
+  .cell .v small{font-size:10px;color:#7fa8b3;font-weight:400;margin-left:2px}
+
+  .hint{margin-top:9px;font-size:10.5px;line-height:1.65;color:#6f97a2;border-top:1px dashed rgba(255,255,255,.1);padding-top:9px}
+  .hint b{color:#9fd8e2;font-weight:600}
+  .hint i{font-style:normal;color:#ffce7a}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="stage"><canvas id="cv"></canvas></div>
+
+  <aside class="panel">
+    <h1>调漂模拟器</h1>
+    <p class="sub">定好调目和钩饵重，再上拉下拉浮漂改钓目</p>
+
+    <div class="readout">
+      <div class="num"><span id="muTxt">5.0</span><i>目</i></div>
+      <div class="meta">
+        <div class="cap">钓目 · 露出水面</div>
+        <div class="chip green" id="stateChip">下钩触底 · 上钩悬浮</div>
+      </div>
+    </div>
+
+    <div class="adj">
+      <button class="adjbtn" id="btnMinus"><b id="minusMain">－ 0.5</b><span id="minusSub">下拉浮漂</span></button>
+      <button class="adjbtn reset" id="btnReset"><b>重 置</b><span>恢复默认</span></button>
+      <button class="adjbtn" id="btnPlus"><b id="plusMain">＋ 0.5</b><span id="plusSub">上拉浮漂</span></button>
+    </div>
+
+    <div class="touch">
+      <div class="touch-top"><span>下钩触底</span><b id="lowTxt">50%</b></div>
+      <div class="bar"><i id="lowBar" style="width:50%"></i></div>
+    </div>
+    <div class="touch">
+      <div class="touch-top"><span>上钩触底</span><b id="upTxt">0%</b></div>
+      <div class="bar"><i id="upBar"></i></div>
+    </div>
+
+    <label class="ctl">
+      <div class="ctl-top">
+        <span class="name">浮漂总目数</span>
+        <span class="val"><b id="vTotal">9</b><span>目</span></span>
+      </div>
+      <input type="range" id="sTotal" min="1" max="30" step="1" value="9">
+    </label>
+
+    <label class="ctl">
+      <div class="ctl-top">
+        <span class="name">不带钩调目<em>只挂铅坠时的露目</em></span>
+        <span class="val"><b id="vT0">6.0</b><span>目</span></span>
+      </div>
+      <input type="range" id="sT0" min="0.5" max="9" step="0.5" value="6">
+    </label>
+
+    <label class="ctl">
+      <div class="ctl-top">
+        <span class="name">双钩重<em>两只钩合计</em></span>
+        <span class="val"><b id="vHook">2.0</b><span>目</span></span>
+      </div>
+      <input type="range" id="sHook" min="0" max="9" step="0.5" value="2">
+    </label>
+
+    <label class="ctl">
+      <div class="ctl-top">
+        <span class="name">双饵重<em>两只饵合计</em></span>
+        <span class="val"><b id="vBait">2.0</b><span>目</span></span>
+      </div>
+      <input type="range" id="sBait" min="0" max="9" step="0.5" value="2">
+    </label>
+
+    <div class="info">
+      <div class="cell"><div class="k">离底</div><div class="v"><span id="vM0">≤4 目</span></div></div>
+      <div class="cell"><div class="k">子线绷直</div><div class="v"><span id="vTaut">4.5–7.5 目</span></div></div>
+      <div class="cell"><div class="k">子线弯 · 铅坠悬</div><div class="v"><span id="vBent">8 目</span></div></div>
+      <div class="cell"><div class="k">铅坠躺底</div><div class="v"><span id="vLeadDown">&gt;8 目</span></div></div>
+    </div>
+  </aside>
+</div>
+
+<script>
+/* =========================================================
+   调漂模拟器（钓目驱动版 / 20 目）
+   浮漂露出 m 目时浮力 = B - b*m
+   平衡：B - b*m = 下压重量 - 水底支撑
+   钓目 m = 悬浮临界 m0 + 水底支撑 S(目)
+   ========================================================= */
+
+let W_L = 900, H_L = 720;      // 画布逻辑尺寸（竖屏时会变窄、变高）
+let NARROW = false;            // 竖屏窄版：省掉画布上的大标签
+
+const C = {
+  Bv: 2.00,       // 浮漂总浮力(g)
+  bPer: 0.10,     // 每一目浮力(g)
+  N: 20,          // 总目数（可调）
+  dPx: 10,        // 每目高度(px)（随总目数自适应）
+  waterY: 245,    // 水面
+  bottomY: 655,   // 水底
+  bodyLen: 55,    // 漂身长度
+  gapMu: 2.5,     // 双钩钩距（目）
+  cx: 430,        // 浮漂水平位置
+  tailLen: 200,   // 漂尾总长度(px)
+  sinkUp: 95,     // 铅坠基准位置距水底
+  liftH: 46,      // 悬浮时整套钓组抬高的像素
+  dropMax: 80     // 铅坠可下落到底的像素
+};
+
+const S = {
+  total: 9,       // 浮漂总目数
+  t0: 6.0,        // 不带钩调目
+  hookMu: 2.0,    // 双钩合计压目
+  baitMu: 2.0,    // 双饵合计压目
+  fish: 3.0,      // 钓目
+  cur: 2.0, vel: 0, t: 0,
+  ripples: [], cool: 0, lastTgt: 3.0
+};
+
+const canvas = document.getElementById('cv');
+const ctx = canvas.getContext('2d');
+let SCALE = 1;
+
+const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
+
+function syncGeom(){
+  C.N = S.total;
+  /* 关键尺寸都按画布高度比例走，竖屏变高时不会挤成一团 */
+  const k = H_L / 720;
+  C.waterY  = (NARROW ? 0.285 : 0.34) * H_L;
+  C.bottomY = 655 * k;
+  C.bodyLen = 55 * k;
+  C.tailLen = 200 * Math.min(1.15, k);
+  C.sinkUp  = 95 * k;
+  C.liftH   = 46 * k;
+  C.dropMax = 80 * k;
+  C.cx      = W_L * 0.478;
+  C.dPx = clamp(C.tailLen / S.total, 7, 18);
+}
+
+let _lastBox = { w: 0, h: 0 };
+function resize(){
+  const box = canvas.parentElement.getBoundingClientRect();
+  const bw = Math.max(200, Math.round(box.width));
+  const bh = Math.max(160, Math.round(box.height));
+  _lastBox = { w: bw, h: bh };
+
+  /* 容器越高越窄 → 用竖版画布，动画铺满左侧高度 */
+  const ar = bh / bw;
+  const stacked = window.innerWidth <= 560;      // 上下堆叠版：动画在上、面板在下
+  if (stacked){
+    W_L = 900;
+    H_L = clamp(Math.round(900 * ar), 420, 1100);
+    NARROW = true;
+  } else if (ar > 1.0){
+    H_L = 900;
+    W_L = clamp(Math.round(H_L / ar), 300, 900);
+    NARROW = (W_L < 480);
+  } else {
+    W_L = 900; H_L = 720; NARROW = false;
+  }
+  syncGeom();
+
+  const w = bw;
+  const h = Math.round(H_L * (bw / W_L));
+  SCALE = bw / W_L;
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  ctx.setTransform(dpr * SCALE, 0, 0, dpr * SCALE, 0, 0);
+}
+
+/* ---------- 关键界值 ---------- */
+function bounds(){
+  syncGeom();
+  const m0 = clamp(S.t0 - S.hookMu - S.baitMu, 0, C.N);  // 带饵悬浮临界
+  const maxSup = (S.hookMu + S.baitMu) / 2;              // 单只下钩最多托住
+  // 钩距不能超过单钩能托住的量，否则上钩还没到底，铅坠已经替它受力
+  const effGap = maxSup > 0.001 ? Math.min(C.gapMu, maxSup) : C.gapMu;
+  return { m0, maxSup, effGap, layMu: m0 + maxSup, bendMu: m0 + maxSup + effGap, mMax: C.N };
+}
+
+
+
+/* ---------- 物理 ---------- */
+function physics(){
+  const { m0, maxSup, effGap, layMu, bendMu, mMax } = bounds();
+  const m = clamp(S.fish, m0, mMax);
+  const sup = m - m0;                                  // 水底托住的目数
+  const lowTouch = maxSup > 0.001 ? clamp(sup / maxSup, 0, 1) : 0;
+  const slackMu = sup - maxSup;
+  const upTouch = maxSup > 0.001 ? clamp(slackMu / effGap, 0, 1) : 0;
+  const lead = C.Bv - C.bPer * S.t0;
+  const tiaoHook = clamp(S.t0 - S.hookMu, 0, C.N);
+
+  /* 超过不带钩调目：钩饵已经撑不住，铅坠开始往下落、直到触底 */
+  const overT0 = Math.max(0, m - S.t0);
+  const leadDown = clamp(overT0 / 0.5, 0, 1);   // 半目之内落到水底
+  const leadDrop = leadDown * C.dropMax;
+
+  /* 铅坠一旦触底，双钩必然全躺在水底，之后改钩饵重也不会再悬起来 */
+  const leadOnBottom = overT0 > 0.001;
+  const touchLow = leadOnBottom ? 1 : lowTouch;
+  const touchUp  = leadOnBottom ? 1 : upTouch;
+
+  let txt, tone;
+  if (overT0 > 0.001){
+    if (leadDown >= 0.985){ txt = '铅坠已触底 · 跑铅'; tone = 'amber'; }
+    else { txt = '铅坠下落 · 钩饵到底'; tone = 'amber'; }
+  }
+  else if (maxSup <= 0.001){
+    txt = sup <= 0.001 ? '双钩离底 · 悬浮' : '铅坠已落底 · 最钝';
+    tone = sup <= 0.001 ? 'cyan' : 'amber';
+  }
+  else if (sup <= 0.001){ txt = '双钩离底 · 悬浮'; tone = 'cyan'; }
+  else if (sup < maxSup){ txt = '下钩触底 · 上钩悬浮'; tone = 'green'; }
+  else if (sup < maxSup + effGap){ txt = '下钩躺底 · 上钩触底'; tone = 'amber'; }
+  else { txt = '双钩全躺 · 最钝'; tone = 'amber'; }
+
+  return { m0, maxSup, effGap, layMu, bendMu, mMax, m, sup, slackMu, lowTouch, upTouch,
+           touchLow, touchUp, leadOnBottom,
+           lead, tiaoHook, overT0, leadDrop, leadDown, txt, tone };
+}
+
+/* ---------- 动画推进 ---------- */
+function step(dt){
+  const tgt = physics().m;
+
+  const k = 90, damp = 15;
+  const a = (tgt - S.cur) * k - S.vel * damp;
+  S.vel += a * dt;
+  S.cur += S.vel * dt;
+  if (Math.abs(tgt - S.cur) < 0.002 && Math.abs(S.vel) < 0.03){ S.cur = tgt; S.vel = 0; }
+
+  S.t += dt;
+  S.cool -= dt;
+
+  if (Math.abs(tgt - S.lastTgt) > 0.02 && S.cool <= 0){
+    S.ripples.push({ r: 6, a: 0.5 });
+    S.cool = 0.12;
+    S.lastTgt = tgt;
+  }
+  for (let i = S.ripples.length - 1; i >= 0; i--){
+    const rp = S.ripples[i];
+    rp.r += 95 * dt; rp.a -= 0.85 * dt;
+    if (rp.a <= 0) S.ripples.splice(i, 1);
+  }
+}
+
+/* ---------- 水面波形 ---------- */
+function surfaceY(x, t){
+  return C.waterY
+    + Math.sin(x * 0.017 + t * 1.35) * 2.6
+    + Math.sin(x * 0.043 - t * 2.1) * 1.5
+    + Math.sin(x * 0.094 + t * 3.0) * 0.55;
+}
+
+function waterPath(t){
+  ctx.beginPath();
+  ctx.moveTo(-4, surfaceY(-4, t));
+  for (let x = 0; x <= W_L + 6; x += 6) ctx.lineTo(x, surfaceY(x, t));
+  ctx.lineTo(W_L + 6, H_L + 4);
+  ctx.lineTo(-4, H_L + 4);
+  ctx.closePath();
+}
+
+/* ---------- 水底 ---------- */
+const pebbles = [];
+(function buildPebbles(){
+  let seed = 20261220;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 46; i++){
+    pebbles.push({
+      x: rnd() * (W_L + 40) - 20,
+      y: C.bottomY + 14 + Math.pow(rnd(), 0.7) * 50,
+      r: 2 + rnd() * 6,
+      tone: rnd(),
+      flat: 0.5 + rnd() * 0.5
+    });
+  }
+})();
+
+function drawBed(){
+  const bedTop = x => C.bottomY + 6 + Math.sin(x * 0.011 + 1.2) * 3 + Math.sin(x * 0.037) * 1.4;
+  ctx.beginPath();
+  ctx.moveTo(-10, H_L + 10);
+  ctx.lineTo(-10, bedTop(-10));
+  for (let x = 0; x <= W_L + 10; x += 8) ctx.lineTo(x, bedTop(x));
+  ctx.lineTo(W_L + 10, H_L + 10);
+  ctx.closePath();
+  const g = ctx.createLinearGradient(0, C.bottomY + 2, 0, H_L);
+  g.addColorStop(0, '#7d7a5e');
+  g.addColorStop(0.35, '#54523f');
+  g.addColorStop(1, '#22241e');
+  ctx.fillStyle = g;
+  ctx.fill();
+
+  pebbles.forEach(p => {
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, p.r, p.r * p.flat, p.tone * 3, 0, Math.PI * 2);
+    ctx.fillStyle = p.tone > 0.6
+      ? 'rgba(150,148,124,' + (0.25 + p.tone * 0.3) + ')'
+      : 'rgba(40,44,38,' + (0.3 + p.tone * 0.35) + ')';
+    ctx.fill();
+  });
+}
+
+/* ---------- 浮漂 ---------- */
+function drawFloat(m, t){
+  const cx = C.cx, dp = C.dPx, N = C.N;
+  const surf = surfaceY(cx, t);
+  const bodyTop = surf + (N - m) * dp;
+  const tipY = surf - m * dp;
+  const bodyBot = bodyTop + C.bodyLen;
+
+  for (let i = 0; i < N; i++){
+    const y0 = tipY + i * dp;
+    const w = 3.0 + (i / N) * 1.6;
+    ctx.fillStyle = (i % 2 === 0) ? '#ff5b3c' : '#ffd93b';
+    ctx.beginPath();
+    ctx.moveTo(cx - w, y0);
+    ctx.lineTo(cx + w, y0);
+    ctx.lineTo(cx + w, y0 + dp);
+    ctx.lineTo(cx - w, y0 + dp);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(255,255,255,.35)';
+  ctx.fillRect(cx - 2.6, tipY, 1.1, N * dp);
+  ctx.fillStyle = '#ff3b1c';
+  ctx.beginPath();
+  ctx.arc(cx, tipY + 1.2, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  /* 漂身 */
+  const bl = C.bodyLen;
+  ctx.beginPath();
+  ctx.moveTo(cx - 2.4, bodyTop);
+  ctx.bezierCurveTo(cx - 4.5, bodyTop + 5, cx - 11, bodyTop + 14, cx - 11, bodyTop + bl * 0.52);
+  ctx.bezierCurveTo(cx - 11, bodyTop + bl * 0.8, cx - 5.5, bodyBot - 4, cx - 2.4, bodyBot);
+  ctx.lineTo(cx + 2.4, bodyBot);
+  ctx.bezierCurveTo(cx + 5.5, bodyBot - 4, cx + 11, bodyTop + bl * 0.8, cx + 11, bodyTop + bl * 0.52);
+  ctx.bezierCurveTo(cx + 11, bodyTop + 14, cx + 4.5, bodyTop + 5, cx + 2.4, bodyTop);
+  ctx.closePath();
+  const bg = ctx.createLinearGradient(cx - 11, 0, cx + 11, 0);
+  bg.addColorStop(0, '#d9d3c3');
+  bg.addColorStop(0.32, '#fffdf4');
+  bg.addColorStop(0.68, '#f2ecdb');
+  bg.addColorStop(1, '#b9b2a0');
+  ctx.fillStyle = bg;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(60,60,55,.25)';
+  ctx.lineWidth = 0.8;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(cx - 9.6, bodyTop + 8);
+  ctx.lineTo(cx + 9.6, bodyTop + 8);
+  ctx.lineTo(cx + 10.4, bodyTop + 14);
+  ctx.lineTo(cx - 10.4, bodyTop + 14);
+  ctx.closePath();
+  ctx.fillStyle = '#e0402a';
+  ctx.fill();
+
+  ctx.fillStyle = '#3a4048';
+  ctx.fillRect(cx - 1.8, bodyBot, 3.6, 13);
+
+  return { bodyTop, bodyBot, tipY, surf };
+}
+
+/* ---------- 钩 ---------- */
+function drawHook(x, y, baitR, rot){
+  /* (x,y) 为钩眼位置；rot>0 向左倒，rot<0 向右倒 */
+  ctx.save();
+  ctx.translate(x, y);
+  if (rot) ctx.rotate(rot);
+  ctx.strokeStyle = '#d6e0e4';
+  ctx.lineWidth = 1.9;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(0, 12);
+  ctx.quadraticCurveTo(0, 22, -7, 22);
+  ctx.quadraticCurveTo(-13.5, 22, -13.5, 15);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-13.5, 15);
+  ctx.lineTo(-12.6, 9.6);
+  ctx.stroke();
+
+  if (baitR > 1.2){
+    const rg = ctx.createRadialGradient(-9.5, 14.5, 0.5, -8, 16.5, baitR);
+    rg.addColorStop(0, '#fdf3d6');
+    rg.addColorStop(0.65, '#e8cf95');
+    rg.addColorStop(1, '#c2a066');
+    ctx.beginPath();
+    ctx.arc(-8, 16.5, baitR, 0, Math.PI * 2);
+    ctx.fillStyle = rg;
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/* ---------- 整套钓组 ---------- */
+function drawRig(m, t, P){
+  const cx = C.cx;
+  const geo = drawFloat(m, t);
+  const dp = C.dPx;
+
+  const lead = clamp(P.lead, 1.0, 1.6);
+  const half = 7.5 + (lead - 1.0) * 6;
+  const sH = 11 + (lead - 1.0) * 9;
+  /* 超过不带钩调目：半目之内铅坠就落到水底 */
+  const overNow = Math.max(0, m - S.t0);
+  const leadDown = clamp(overNow / 0.5, 0, 1);
+  /* 双钩还没触底时，整套钓组往上抬，钩子明显离底 */
+  const lift = (1 - clamp(P.sup / 0.6, 0, 1)) * C.liftH;
+  const sinkY = C.bottomY - C.sinkUp + leadDown * C.dropMax - lift;
+  const gapPx = P.effGap * dp;
+  const upHookY = C.bottomY - lift - gapPx * (1 - P.touchUp);
+  /* 铅坠下来后，两钩往同一侧（左侧）摊开躺底 */
+  const sp = 26 * leadDown;
+  const hookX = cx - 16 - sp;
+  const upX   = leadDown > 0.001 ? (cx - 16 - sp + 20) : (cx + 16 + sp);
+
+  /* 主水线（上拉浮漂时变长） */
+  ctx.strokeStyle = 'rgba(226,238,242,.85)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(cx, geo.bodyBot + 13);
+  ctx.lineTo(cx, sinkY - sH);
+  ctx.stroke();
+
+  /* 铅坠 */
+  const sg = ctx.createLinearGradient(cx - half, 0, cx + half, 0);
+  sg.addColorStop(0, '#4c545c');
+  sg.addColorStop(0.3, '#9aa5ad');
+  sg.addColorStop(0.55, '#c6ced4');
+  sg.addColorStop(1, '#3f464d');
+  ctx.beginPath();
+  ctx.moveTo(cx - half, sinkY - sH);
+  ctx.lineTo(cx + half, sinkY - sH);
+  ctx.lineTo(cx + half - 2, sinkY + sH * 0.8);
+  ctx.quadraticCurveTo(cx, sinkY + sH + 3, cx - half + 2, sinkY + sH * 0.8);
+  ctx.closePath();
+  ctx.fillStyle = sg;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(20,26,30,.55)';
+  ctx.lineWidth = 0.8;
+  ctx.stroke();
+
+  /* 八字环 */
+  const startY = sinkY + sH + 6;
+  ctx.beginPath();
+  ctx.arc(cx, startY, 2.8, 0, Math.PI * 2);
+  ctx.strokeStyle = '#c3ccd2';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  /* 子线：越钝越往两侧弯，钩子跟着倒下 */
+  const smooth = v => { v = clamp(v, 0, 1); return v * v * (3 - 2 * v); };
+  const tLow = smooth(P.touchLow) * 1.5;          // 0 → 86°，向左倒
+  const tUp  = smooth(P.touchUp)  * 1.5;          // 0 → 86°，向右倒
+  const lieLow = tLow / 1.5, lieUp = tUp / 1.5;
+
+  const lowEyeY = C.bottomY - lift - 13 + 16 * lieLow;
+  const upEyeY  = upHookY  - 13 + 16 * lieUp;
+
+  const bowLow = 0.12 + 0.88 * clamp(P.sup / Math.max(0.001, P.maxSup * 2), 0, 1);
+  const bowUp  = clamp((P.upTouch - 0.25) / 0.75, 0, 1);
+  ctx.strokeStyle = 'rgba(215,230,235,.78)';
+  ctx.lineWidth = 1.05;
+
+  /* 下钩子线 */
+  const c2Low = lowEyeY - Math.min(30, Math.max(8, (lowEyeY - startY) * 1.1));
+  ctx.beginPath();
+  ctx.moveTo(cx, startY);
+  ctx.bezierCurveTo(
+    cx - 3 - 13 * bowLow, startY + (lowEyeY - startY) * 0.45,
+    hookX - 26 * bowLow, c2Low,
+    hookX, lowEyeY
+  );
+  ctx.stroke();
+
+  /* 上钩子线（放在铅坠同侧时，弯曲方向跟着翻） */
+  const dirUp = upX >= cx ? 1 : -1;
+  const upDist = upEyeY - startY;
+  const c2Up = upEyeY - Math.min(30, Math.max(8, upDist * 1.1));
+  ctx.beginPath();
+  ctx.moveTo(cx, startY);
+  ctx.bezierCurveTo(
+    cx + dirUp * (3 + 11 * bowUp), startY + upDist * 0.45,
+    upX + dirUp * 20 * bowUp, c2Up,
+    upX, upEyeY
+  );
+  ctx.stroke();
+
+  /* 触底光晕 */
+  const spin = (lx, ly, th, ox, oy) => [
+    ox + lx * Math.cos(th) - ly * Math.sin(th),
+    oy + lx * Math.sin(th) + ly * Math.cos(th)
+  ];
+  const glow = (x, y, amt) => {
+    if (amt <= 0.005) return;
+    const gg = ctx.createRadialGradient(x, y, 1, x, y, 22);
+    gg.addColorStop(0, 'rgba(255,214,120,' + (0.5 * amt).toFixed(3) + ')');
+    gg.addColorStop(1, 'rgba(255,214,120,0)');
+    ctx.beginPath();
+    ctx.ellipse(x, y, 22, 6.5, 0, 0, Math.PI * 2);
+    ctx.fillStyle = gg;
+    ctx.fill();
+  };
+  const pcLow = spin(-7, 18, tLow, hookX, lowEyeY);
+  const pcUp  = spin(-7, 18, -tUp, upX, upEyeY);
+  glow(pcLow[0], pcLow[1], P.touchLow);
+  glow(pcUp[0], pcUp[1], P.touchUp);
+  if (leadDown > 0.02) glow(cx, sinkY + sH + 3, 0.75 * leadDown);
+
+  const baitR = S.baitMu > 0.01 ? 2.2 + (S.baitMu / 8) * 5.2 : 0;
+  drawHook(hookX, lowEyeY, baitR, tLow);
+  drawHook(upX, upEyeY, baitR, -tUp);
+}
+
+/* ---------- 左侧分区标注 ---------- */
+function drawZones(m, t, P){
+  if (NARROW) return;                          // 竖屏窄版不画左侧标签，避免挤成一团
+  const cx = C.cx, dp = C.dPx;
+  const surf = surfaceY(cx, t);
+  const yOf = k => surf + (k - m) * dp;        // 目号 → 屏幕 y
+
+  const z1a = Math.min(P.m0 + 0.5, P.layMu);   // 触底从下一个半目开始
+  const zonesAll = (P.maxSup <= 0.001)
+    ? [
+        { a: P.m0, b: C.N, name: '铅坠触底', col: '#a85a33' }
+      ]
+    : [
+        { a: z1a, b: P.layMu, name: '下钩触底', col: '#2f8f6b' },
+        { a: P.layMu, b: P.bendMu, name: '上钩触底', col: '#b3862f' }
+      ];
+  const zones = zonesAll.filter(z => (yOf(z.b) - yOf(z.a)) >= 3);
+
+  const xBar = cx - 118, wBar = 12;
+
+  /* 先画条 */
+  zones.forEach(z => {
+    const y0 = yOf(z.a), y1 = yOf(z.b);
+    const h = y1 - y0;
+    if (h < 3) return;
+    const active = (m > z.a - 0.001 && m <= z.b + 0.001);
+
+    ctx.save();
+    ctx.globalAlpha = active ? 1 : 0.78;
+    const rr = Math.min(6, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(xBar, y0 + rr);
+    ctx.arcTo(xBar, y0, xBar + rr, y0, rr);
+    ctx.lineTo(xBar + wBar - rr, y0);
+    ctx.arcTo(xBar + wBar, y0, xBar + wBar, y0 + rr, rr);
+    ctx.lineTo(xBar + wBar, y1 - rr);
+    ctx.arcTo(xBar + wBar, y1, xBar + wBar - rr, y1, rr);
+    ctx.lineTo(xBar + rr, y1);
+    ctx.arcTo(xBar, y1, xBar, y1 - rr, rr);
+    ctx.closePath();
+    ctx.fillStyle = z.col;
+    ctx.fill();
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = active ? 'rgba(255,255,255,.95)' : 'rgba(255,255,255,.6)';
+    ctx.stroke();
+
+    /* 指向漂尾的引线 */
+    ctx.save();
+    ctx.setLineDash([3, 4]);
+    ctx.strokeStyle = active ? 'rgba(6,38,48,.75)' : 'rgba(8,42,52,.5)';
+    ctx.lineWidth = active ? 1.2 : 1;
+    ctx.beginPath();
+    ctx.moveTo(xBar + wBar, y0);
+    ctx.lineTo(cx - 8, y0);
+    ctx.moveTo(xBar + wBar, y1);
+    ctx.lineTo(cx - 8, y1);
+    ctx.stroke();
+    ctx.restore();
+    ctx.restore();
+  });
+
+  /* 文字：防重叠排布 */
+  const ys = zones.map(z => (yOf(z.a) + yOf(z.b)) / 2);
+  for (let i = 1; i < ys.length; i++){
+    if (ys[i] < ys[i - 1] + 27) ys[i] = ys[i - 1] + 27;
+  }
+  const over = ys[ys.length - 1] - (C.bottomY - 20);
+  if (over > 0) ys.forEach((y, i) => ys[i] = y - over);
+
+  zones.forEach((z, i) => {
+    const yc = ys[i];
+    const bandCy = (yOf(z.a) + yOf(z.b)) / 2;
+    const active = (m > z.a - 0.001 && m <= z.b + 0.001);
+
+    /* 连接线 */
+    if (Math.abs(yc - bandCy) > 3){
+      ctx.strokeStyle = active ? 'rgba(6,38,48,.8)' : 'rgba(8,42,52,.5)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(xBar - 6, yc);
+      ctx.lineTo(xBar + 1, bandCy);
+      ctx.stroke();
+    }
+
+    /* 单行标签：名称 + 目数范围（白底 + 彩边，低分辨率也清晰） */
+    const nameS = z.name;
+    const rangeS = ' ' + z.a.toFixed(1) + '–' + z.b.toFixed(1);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = (active ? '800 ' : '700 ') + '10px system-ui,sans-serif';
+    const w1 = ctx.measureText(nameS).width;
+    ctx.font = '600 9.5px system-ui,sans-serif';
+    const w2 = ctx.measureText(rangeS).width;
+
+    const padL = 9, padR = 9, pillH = 18;
+    const pillW = w1 + w2 + padL + padR;
+    const pillX = xBar - 11 - pillW;
+    const pillY = yc - pillH / 2;
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,20,26,.35)';
+    ctx.shadowBlur = 5;
+    ctx.shadowOffsetY = 1.5;
+    ctx.beginPath();
+    const pr = 6;
+    ctx.moveTo(pillX + pr, pillY);
+    ctx.arcTo(pillX + pillW, pillY, pillX + pillW, pillY + pillH, pr);
+    ctx.arcTo(pillX + pillW, pillY + pillH, pillX, pillY + pillH, pr);
+    ctx.arcTo(pillX, pillY + pillH, pillX, pillY, pr);
+    ctx.arcTo(pillX, pillY, pillX + pillW, pillY, pr);
+    ctx.closePath();
+    ctx.fillStyle = active ? 'rgba(255,255,255,.98)' : 'rgba(255,255,255,.9)';
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(pillX + pr, pillY);
+    ctx.arcTo(pillX + pillW, pillY, pillX + pillW, pillY + pillH, pr);
+    ctx.arcTo(pillX + pillW, pillY + pillH, pillX, pillY + pillH, pr);
+    ctx.arcTo(pillX, pillY + pillH, pillX, pillY, pr);
+    ctx.arcTo(pillX, pillY, pillX + pillW, pillY, pr);
+    ctx.closePath();
+    ctx.lineWidth = active ? 1.8 : 1.2;
+    ctx.strokeStyle = z.col;
+    ctx.globalAlpha = active ? 1 : 0.75;
+    ctx.stroke();
+    /* 左侧色点 */
+    ctx.beginPath();
+    ctx.arc(pillX + 4.2, yc, active ? 3 : 2.5, 0, Math.PI * 2);
+    ctx.fillStyle = z.col;
+    ctx.fill();
+    ctx.restore();
+
+    ctx.font = (active ? '800 ' : '700 ') + '10px system-ui,sans-serif';
+    ctx.fillStyle = '#0a2f39';
+    ctx.fillText(nameS, pillX + padL + 3, yc);
+    ctx.font = '600 9.5px system-ui,sans-serif';
+    ctx.fillStyle = '#1b5766';
+    ctx.fillText(rangeS, pillX + padL + 3 + w1, yc);
+  });
+  ctx.textAlign = 'left';
+}
+
+/* ---------- 水下光柱 / 气泡 ---------- */
+function drawShafts(t){
+  ctx.save();
+  waterPath(t);
+  ctx.clip();
+  for (let i = 0; i < 4; i++){
+    const x0 = 120 + i * 210 + Math.sin(t * 0.35 + i) * 22;
+    const g = ctx.createLinearGradient(x0, C.waterY, x0 - 60, C.waterY + 360);
+    g.addColorStop(0, 'rgba(190,255,255,.13)');
+    g.addColorStop(0.5, 'rgba(190,255,255,.05)');
+    g.addColorStop(1, 'rgba(190,255,255,0)');
+    ctx.beginPath();
+    ctx.moveTo(x0 - 18, C.waterY - 4);
+    ctx.lineTo(x0 + 26, C.waterY - 4);
+    ctx.lineTo(x0 - 30, C.waterY + 380);
+    ctx.lineTo(x0 - 100, C.waterY + 380);
+    ctx.closePath();
+    ctx.fillStyle = g;
+    ctx.fill();
+  }
+  for (let i = 0; i < 14; i++){
+    const seed = i * 137.5;
+    const sp = 16 + (i % 5) * 5;
+    const bx = 60 + ((seed * 3.7) % (W_L - 120)) + Math.sin(t * 0.8 + i) * 9;
+    const by = C.bottomY - ((t * sp + seed * 4) % (C.bottomY - C.waterY - 20));
+    const r = 1.1 + (i % 3) * 0.8;
+    ctx.beginPath();
+    ctx.arc(bx, by, r, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(210,255,255,.28)';
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/* ---------- 水面 ---------- */
+function drawSurface(t){
+  ctx.save();
+  waterPath(t);
+  ctx.clip();
+  const lg = ctx.createLinearGradient(0, C.waterY - 40, 0, C.waterY + 60);
+  lg.addColorStop(0, 'rgba(255,255,255,.22)');
+  lg.addColorStop(0.55, 'rgba(255,255,255,.05)');
+  lg.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = lg;
+  ctx.fillRect(0, C.waterY - 40, W_L, 110);
+  ctx.restore();
+
+  ctx.beginPath();
+  for (let x = 0; x <= W_L; x += 5){
+    const y = surfaceY(x, t);
+    x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,.16)';
+  ctx.lineWidth = 6;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,.68)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+}
+
+function drawRipples(t){
+  const cx = C.cx, surf = surfaceY(cx, t);
+  S.ripples.forEach(rp => {
+    ctx.beginPath();
+    ctx.ellipse(cx, surf, rp.r, rp.r * 0.22, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(220,255,255,' + Math.max(0, rp.a).toFixed(3) + ')';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  });
+}
+
+/* ---------- 标注 ---------- */
+function drawLabels(m, t, P){
+  const cx = C.cx, dp = C.dPx, N = C.N;
+  const surf = surfaceY(cx, t);
+  const tipY = surf - m * dp;
+
+  const TK = clamp(1 / SCALE, 1, 1.7);          // 画布缩小时把字放大，手机上才看得清
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+
+  /* 水面虚线 */
+  ctx.save();
+  ctx.setLineDash([5, 6]);
+  ctx.strokeStyle = 'rgba(255,255,255,.22)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(58, surf);
+  ctx.lineTo(W_L - 20, surf);
+  ctx.stroke();
+  ctx.restore();
+
+  const wmFs = Math.round(11 * Math.min(TK, 1.8));
+  ctx.font = '700 ' + wmFs + 'px system-ui,sans-serif';
+  ctx.lineJoin = 'round';
+  ctx.textAlign = 'left';
+  ctx.lineWidth = 1.9;
+  ctx.strokeStyle = 'rgba(255,255,255,.85)';
+  ctx.strokeText('水  面', 14, surf + 20);
+  ctx.fillStyle = 'rgba(14,58,70,.9)';
+  ctx.fillText('水  面', 14, surf + 20);
+
+  /* 露出目数游标 */
+  const bx = NARROW ? (W_L - 100) : 700;
+  if (surf - tipY > 18){
+    /* 露目区间的淡色带，一眼看出露了几目 */
+    const bandG = ctx.createLinearGradient(cx + 22, 0, bx, 0);
+    bandG.addColorStop(0, 'rgba(46,230,197,.20)');
+    bandG.addColorStop(1, 'rgba(46,230,197,.05)');
+    ctx.fillStyle = bandG;
+    ctx.fillRect(cx + 22, tipY, bx - cx - 22, Math.max(2, surf - tipY));
+
+    /* 上下两条虚线：加粗、提高不透明度 */
+    ctx.save();
+    ctx.setLineDash([7, 4]);
+    ctx.strokeStyle = 'rgba(46,230,197,.95)';
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    ctx.moveTo(cx + 22, tipY); ctx.lineTo(bx, tipY);
+    ctx.moveTo(cx + 22, surf); ctx.lineTo(bx, surf);
+    ctx.stroke();
+    ctx.restore();
+
+    /* 右侧高度线：实线 + 两端横挡 + 上下小圆点 */
+    ctx.strokeStyle = 'rgba(46,230,197,1)';
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(bx, tipY); ctx.lineTo(bx, surf);
+    ctx.moveTo(bx - 6, tipY); ctx.lineTo(bx + 6, tipY);
+    ctx.moveTo(bx - 6, surf); ctx.lineTo(bx + 6, surf);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(bx, tipY, 2.4, 0, Math.PI * 2);
+    ctx.arc(bx, surf, 2.4, 0, Math.PI * 2);
+    ctx.fillStyle = '#8bffe6';
+    ctx.fill();
+    ctx.lineCap = 'butt';
+
+    /* 深色小牌子 + 白字，避免和水色混在一起 */
+    const py = (tipY + surf) / 2;
+    const numFs = Math.round(Math.min(15 * TK, 19));
+    const subFs = NARROW ? 0 : Math.round(Math.min(10 * TK, 13));
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const pw = NARROW ? (numFs * 0.62 * m.toFixed(1).length + 16) : Math.max(52, numFs * 2.4 + 20);
+    const ph = NARROW ? (numFs + 12) : (numFs + subFs + 16);
+    const px0 = bx + 12, py0 = py - ph / 2;
+    const pr = 7;
+    ctx.beginPath();
+    ctx.moveTo(px0 + pr, py0);
+    ctx.arcTo(px0 + pw, py0, px0 + pw, py0 + ph, pr);
+    ctx.arcTo(px0 + pw, py0 + ph, px0, py0 + ph, pr);
+    ctx.arcTo(px0, py0 + ph, px0, py0, pr);
+    ctx.arcTo(px0, py0, px0 + pw, py0, pr);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(6,32,40,.78)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(46,230,197,.75)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.font = '700 ' + numFs + 'px system-ui,sans-serif';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(m.toFixed(1), px0 + 8, NARROW ? py : py - 7);
+    if (!NARROW){
+      ctx.font = '600 ' + subFs + 'px system-ui,sans-serif';
+      ctx.fillStyle = 'rgba(124,247,222,.98)';
+      ctx.fillText('露出目数', px0 + 9, py + 9);
+    }
+  }
+
+  /* 钩饵状态标注 */
+  ctx.font = '700 ' + Math.round(10.5 * Math.min(TK, 1.9)) + 'px system-ui,sans-serif';
+  ctx.lineJoin = 'round';
+  ctx.textAlign = 'left';
+  const tag = (txt, y, col) => {
+    ctx.lineWidth = Math.max(2.2, 2.4 * Math.min(TK, 1.9));
+    ctx.strokeStyle = 'rgba(4,28,36,.72)';
+    ctx.strokeText(txt, cx + 44, y);
+    ctx.fillStyle = col;
+    ctx.fillText(txt, cx + 44, y);
+  };
+  if (P.touchLow > 0.005){
+    tag('下钩 ' + Math.round(P.touchLow * 100) + '%', C.bottomY - 8, 'rgba(255,214,120,.98)');
+  } else {
+    tag('未触底', C.bottomY - 8, 'rgba(160,240,255,.98)');
+  }
+  if (P.touchUp > 0.005){
+    tag('上钩 ' + Math.round(P.touchUp * 100) + '%', C.bottomY - 28, 'rgba(255,214,120,.98)');
+  }
+
+  ctx.font = '600 ' + Math.round(10 * Math.min(TK, 1.8)) + 'px system-ui,sans-serif';
+  ctx.fillStyle = 'rgba(255,255,255,.45)';
+  ctx.fillText('水  底', 14, C.bottomY + 30);
+}
+
+/* ---------- 主渲染 ---------- */
+function render(){
+  const t = S.t;
+  const m = S.cur;
+  const P = physics();
+
+  const sky = ctx.createLinearGradient(0, 0, 0, C.waterY + 20);
+  sky.addColorStop(0, '#e6f6fe');
+  sky.addColorStop(0.65, '#cfeaf5');
+  sky.addColorStop(1, '#b9e0ef');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W_L, H_L);
+
+  ctx.beginPath();
+  ctx.moveTo(-10, C.waterY - 26);
+  for (let x = 0; x <= W_L + 10; x += 10){
+    ctx.lineTo(x, C.waterY - 30 + Math.sin(x * 0.006 + 0.8) * 8 + Math.sin(x * 0.021) * 3);
+  }
+  ctx.lineTo(W_L + 10, C.waterY + 4);
+  ctx.lineTo(-10, C.waterY + 4);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(140,190,180,.35)';
+  ctx.fill();
+
+  waterPath(t);
+  const wg = ctx.createLinearGradient(0, C.waterY, 0, H_L);
+  wg.addColorStop(0, '#46adb9');
+  wg.addColorStop(0.35, '#237785');
+  wg.addColorStop(0.72, '#0f4553');
+  wg.addColorStop(1, '#08222c');
+  ctx.fillStyle = wg;
+  ctx.fill();
+
+  ctx.save();
+  waterPath(t);
+  ctx.clip();
+  drawBed();
+  ctx.restore();
+
+  drawRig(m, t, P);
+
+  waterPath(t);
+  ctx.fillStyle = 'rgba(12,72,88,.34)';
+  ctx.fill();
+
+  drawShafts(t);
+  drawSurface(t);
+  drawRipples(t);
+  drawZones(m, t, P);
+  drawLabels(m, t, P);
+}
+
+/* ---------- 循环 ---------- */
+let last = performance.now();
+function loop(now){
+  const dt = Math.min((now - last) / 1000, 0.05);
+  last = now;
+  step(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+/* ---------- UI ---------- */
+const el = {
+  mu: document.getElementById('muTxt'),
+  chip: document.getElementById('stateChip'),
+  btnReset: document.getElementById('btnReset'),
+  lowTxt: document.getElementById('lowTxt'),
+  lowBar: document.getElementById('lowBar'),
+  upTxt: document.getElementById('upTxt'),
+  upBar: document.getElementById('upBar'),
+  btnMinus: document.getElementById('btnMinus'),
+  btnPlus: document.getElementById('btnPlus'),
+  minusMain: document.getElementById('minusMain'),
+  minusSub: document.getElementById('minusSub'),
+  plusMain: document.getElementById('plusMain'),
+  plusSub: document.getElementById('plusSub'),
+  vTotal: document.getElementById('vTotal'),
+  vT0: document.getElementById('vT0'),
+  vHook: document.getElementById('vHook'),
+  vBait: document.getElementById('vBait'),
+  vM0: document.getElementById('vM0'),
+  vTaut: document.getElementById('vTaut'),
+  vBent: document.getElementById('vBent'),
+  vLeadDown: document.getElementById('vLeadDown')
+};
+
+function clampFish(){
+  const b = bounds();
+  S.fish = clamp(S.fish, b.m0, b.mMax);
+}
+
+function syncUI(){
+  clampFish();
+  const P = physics();
+  el.mu.textContent = P.m.toFixed(1);
+  el.chip.textContent = P.txt;
+  el.chip.className = 'chip ' + P.tone;
+
+  el.lowTxt.textContent = Math.round(P.touchLow * 100) + '%';
+  el.lowBar.style.width = (P.touchLow * 100).toFixed(1) + '%';
+  el.upTxt.textContent = Math.round(P.touchUp * 100) + '%';
+  el.upBar.style.width = (P.touchUp * 100).toFixed(1) + '%';
+
+  /* 四个目数区间：离底 / 子线绷直 / 子线弯悬铅 / 铅坠躺底 */
+  const nStr = v => (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, '');
+  const rangeStr = (a, b) => (a > b + 0.001) ? '—' : (Math.abs(a - b) < 0.001 ? nStr(a) : nStr(a) + '–' + nStr(b));
+  const tautA = P.m0 + 0.5;                      // 第一个真触底的钓目
+  const tautB = P.bendMu - 0.5;                  // 子线最后还绷着的一档
+  if (P.maxSup <= 0.001){
+    el.vM0.textContent = '≤' + nStr(P.m0) + ' 目';
+    el.vTaut.textContent = '—';
+    el.vBent.textContent = '—';
+    el.vLeadDown.textContent = '>' + nStr(S.t0) + ' 目';
+  } else {
+    el.vM0.textContent = '≤' + nStr(P.m0) + ' 目';
+    el.vTaut.textContent = rangeStr(tautA, tautB) + ' 目';
+    el.vBent.textContent = rangeStr(P.bendMu, S.t0) + ' 目';
+    el.vLeadDown.textContent = '>' + nStr(S.t0) + ' 目';
+  }
+
+  const atLow = P.m <= P.m0 + 0.001;
+  const atHigh = P.m >= C.N - 0.001;
+  el.btnMinus.disabled = atLow;
+  el.btnPlus.disabled = atHigh;
+  el.minusMain.textContent = atLow ? '双钩已离底' : '－ 0.5';
+  el.minusSub.textContent = atLow ? '已到最低' : '下拉浮漂';
+  el.plusMain.textContent = atHigh ? '满 目' : '＋ 0.5';
+  el.plusSub.textContent = atHigh ? '已到最高' : '上拉浮漂';
+}
+
+setInterval(syncUI, 60);
+
+function nudge(d){
+  S.fish = Math.round((S.fish + d) * 2) / 2;
+  clampFish();
+  S.ripples.push({ r: 6, a: 0.5 });
+  syncUI();
+  saveCfg();
+}
+
+el.btnMinus.addEventListener('click', () => nudge(-0.5));
+el.btnPlus.addEventListener('click', () => nudge(0.5));
+window.addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowDown'){ e.preventDefault(); nudge(-0.5); }
+  if (e.key === 'ArrowRight' || e.key === 'ArrowUp'){ e.preventDefault(); nudge(0.5); }
+});
+
+const sTotal = document.getElementById('sTotal');
+const sT0 = document.getElementById('sT0');
+const sHook = document.getElementById('sHook');
+const sBait = document.getElementById('sBait');
+
+function bind(input, key, out, digits){
+  input.addEventListener('input', () => {
+    S[key] = parseFloat(input.value);
+    out.textContent = digits ? S[key].toFixed(digits) : S[key];
+    syncUI();
+    saveCfg();
+  });
+}
+const rngIn = [sT0, sHook, sBait];
+function syncRanges(){
+  const N = S.total;
+  rngIn.forEach(inp => { inp.max = N; });
+  S.t0 = clamp(S.t0, 0.5, N);
+  S.hookMu = clamp(S.hookMu, 0, N);
+  S.baitMu = clamp(S.baitMu, 0, N);
+  sT0.value = S.t0; sHook.value = S.hookMu; sBait.value = S.baitMu;
+  el.vT0.textContent = S.t0.toFixed(1);
+  el.vHook.textContent = S.hookMu.toFixed(1);
+  el.vBait.textContent = S.baitMu.toFixed(1);
+}
+
+sTotal.addEventListener('input', () => {
+  S.total = parseInt(sTotal.value, 10);
+  el.vTotal.textContent = S.total;
+  syncRanges();
+  syncUI();
+  saveCfg();
+});
+bind(sT0, 't0', el.vT0, 1);
+bind(sHook, 'hookMu', el.vHook, 1);
+bind(sBait, 'baitMu', el.vBait, 1);
+
+/* ---------- 本地缓存：记住上次的设置 ---------- */
+const STORE_KEY = 'tiaopiao_cfg_v1';
+const DEF = { total: 9, t0: 6.0, hookMu: 2.0, baitMu: 2.0, fish: 3.0 };
+let saveTimer = 0;
+function saveCfg(){
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try{
+      localStorage.setItem(STORE_KEY, JSON.stringify({
+        total: S.total, t0: S.t0, hookMu: S.hookMu, baitMu: S.baitMu, fish: S.fish
+      }));
+    }catch(e){}
+  }, 180);
+}
+function loadCfg(){
+  let o = null;
+  try{ o = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); }catch(e){ o = null; }
+  if (!o || typeof o !== 'object') return;
+  if (Number.isFinite(o.total)) S.total = clamp(Math.round(o.total), 1, 30);
+  if (Number.isFinite(o.t0))      S.t0 = clamp(Math.round(o.t0 * 2) / 2, 0.5, S.total);
+  if (Number.isFinite(o.hookMu))  S.hookMu = clamp(Math.round(o.hookMu * 2) / 2, 0, S.total);
+  if (Number.isFinite(o.baitMu))  S.baitMu = clamp(Math.round(o.baitMu * 2) / 2, 0, S.total);
+  if (Number.isFinite(o.fish))    S.fish = Math.round(o.fish * 2) / 2;
+}
+
+/* 重置：恢复默认设置 */
+el.btnReset.addEventListener('click', () => {
+  S.total = DEF.total; S.t0 = DEF.t0; S.hookMu = DEF.hookMu; S.baitMu = DEF.baitMu; S.fish = DEF.fish;
+  sTotal.value = S.total;
+  el.vTotal.textContent = S.total;
+  syncRanges();
+  clampFish();
+  syncUI();
+  saveCfg();
+});
+
+/* 启动 */
+loadCfg();
+sTotal.value = S.total;
+el.vTotal.textContent = S.total;
+syncRanges();
+clampFish();
+syncGeom();
+resize();
+window.addEventListener('resize', () => { resize(); });
+if (window.ResizeObserver){
+  new ResizeObserver(() => {
+    const box = canvas.parentElement.getBoundingClientRect();
+    const w = Math.round(box.width), h = Math.round(box.height);
+    if (Math.abs(w - _lastBox.w) < 2 && Math.abs(h - _lastBox.h) < 2) return;
+    resize();
+  }).observe(canvas.parentElement);
+}
+syncUI();
+S.cur = physics().m;
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
